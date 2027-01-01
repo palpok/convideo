@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WMV sang MP4</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 520px; margin: 40px auto; padding: 0 16px; }
+  input, button { font-size: 16px; margin: 8px 0; max-width: 100%; }
+  progress { width: 100%; }
+  video { width: 100%; margin-top: 12px; }
+</style>
+</head>
+<body>
+<h2>Convert WMV sang MP4</h2>
+<input type="file" id="file" accept=".wmv,video/x-ms-wmv" multiple><br>
+<button id="btn">Convert</button>
+<progress id="bar" max="1" value="0"></progress>
+<p id="status">Chọn file rồi bấm Convert.</p>
+<div id="out"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let ffmpeg;
+
+$('btn').onclick = async () => {
+  const files = [...$('file').files];
+  if (!files.length) return $('status').textContent = 'Chưa chọn file.';
+  $('btn').disabled = true;
+  try {
+    if (!ffmpeg) {
+      $('status').textContent = 'Đang tải ffmpeg (~25MB)...';
+      const f = FFmpeg.createFFmpeg({
+        mainName: 'main',
+        corePath: 'https://cdn.jsdelivr.net/npm/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js'
+      });
+      f.setProgress(({ ratio }) => {
+        if (ratio >= 0 && ratio <= 1) $('bar').value = ratio;
+      });
+      await f.load();
+      ffmpeg = f;
+    }
+    for (const [i, file] of files.entries()) {
+      $('status').textContent = `Đang convert ${i + 1}/${files.length}: ${file.name}`;
+      $('bar').value = 0;
+      ffmpeg.FS('writeFile', 'in.wmv', await FFmpeg.fetchFile(file));
+      await ffmpeg.run('-i', 'in.wmv',
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p',
+        '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+        '-c:a', 'aac', 'out.mp4');
+      const data = ffmpeg.FS('readFile', 'out.mp4');
+      const url = URL.createObjectURL(new Blob([data.buffer], { type: 'video/mp4' }));
+      const name = file.name.replace(/\.[^.]+$/, '') + '.mp4';
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.textContent = 'Tải ' + name;
+      const v = document.createElement('video');
+      v.src = url;
+      v.controls = true;
+      $('out').append(v, a);
+
+      ffmpeg.FS('unlink', 'in.wmv');
+      ffmpeg.FS('unlink', 'out.mp4');
+    }
+    $('status').textContent = 'Xong.';
+  } catch (e) {
+    console.error(e);
+    $('status').textContent = 'Lỗi: ' + e.message + ' (xem console F12, rồi tải lại trang)';
+    ffmpeg = null;
+  }
+  $('btn').disabled = false;
+};
+</script>
+</body>
+</html>
